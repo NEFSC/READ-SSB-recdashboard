@@ -483,31 +483,21 @@ write_rds(sfsbsb_trips_catch, file=file.path(output_folder,glue("{SaveFile}.Rds"
 
 #Load libraries
 library(haven)
-library(googledrive)
 
+shared_drive_root <- file.path("D:/Shared drives", "NMFS NEC READ SSB")
 
-# Connect to Google Drive
-# NOTE: Relies on cached credentials in .secrets. Will prompt interactive auth if missing or expired.
-drive_auth(cache = here(".secrets"), email = TRUE)
 
 # Output folder on google drive
-miscellaneous_path <-file.path("socialsci","RecreationalDST",cycle_folder,
-                               "flukeRDM","miscellaneous")
-
-folder_info <- drive_get(
-  path = miscellaneous_path,
-  shared_drive = "NMFS NEC READ SSB"
-)
-miscellaneous_path<-folder_info$id
-
-
-## Push Rds to google drive
-drive_upload(
-  media = file.path(output_folder,glue("{SaveFile}.Rds")),
-  path = as_id(miscellaneous_path),
-  name = glue("{SaveFile}.Rds"),
-  overwrite = TRUE
+fluke_processed_path<-file.path(shared_drive_root, "socialsci","RecreationalDST",
+                                cycle_folder, 
+                                "flukeRDM",
+                                "input_data"
 )
 
+file.copy(from=file.path(output_folder,glue("{SaveFile}.Rds")),
+          to=file.path(fluke_processed_path, glue("{SaveFile}.Rds"))
+)
+
+message("MRIP historical upload complete.")
 
 
