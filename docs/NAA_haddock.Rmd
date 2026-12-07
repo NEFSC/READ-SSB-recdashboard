@@ -3,28 +3,30 @@
 
 **Description**: 
 
-Historical numbers at age (mean) of Gulf of Maine haddock.  Depending on 
+**Historical** numbers at age (mean) in thousands of fish.  Depending on 
 the timing of the most recent stock assessment, these contain a mix of 
 assessment estimates and a "bridge" to current regulatory year. The bridging is
 performed in a manner consistent with the stock projections, but may be updated with
 realized commercial and recreational removals. 
 
-Simulated future numbers at age for Gulf of Maine Haddock
-
-GOM Haddock Cod has 9 age classes (Age 1 to Age 8 and Age 9+).
-
 The historical numbers at age are used to build the baseline catch at length 
-distributions. The projected numbers at age are used to build the projected catch 
-at length distributions. These catch at length distributions 
-are used as intermediate model inputs in the RecDST. 
+distributions. 
 
-If you have questions or feedback, please contact <nefsc.recdst@noaa.gov>. 
+**Projected** numbers at age for Gulf of Maine Haddock for the upcoming
+regulatory cycle. The projected numbers at age are used to build the projected 
+catch at length distributions. This is an intermediate data product used in the
+RecDST. Because the RecDST simulates the fishery by drawing directly from the 
+distribution of NAA, we present box plots of projected NAA in the dashboard to give
+users an idea about uncertainty and variability.
+
+GOM Haddock has 9 age classes (Age 1 to Age 9+).
+
 
 **Years available**: 
 
-Mean historical numbers at age are provided for the most recent 3 years.  
+Mean **historical** numbers at age are provided for the most recent 3 years.  
 
-Projected numbers at age are provided for the upcoming management year.
+**Projected** numbers at age are provided for the upcoming management year.
 
 
 ## Methods
@@ -35,6 +37,8 @@ For the 2026 management cycle, these data were derived from the [2024 Management
 
 
 For the 2027 management cycle, these data were derived from the [2026 Management Track stock assessment](https://apps-nefsc.fisheries.noaa.gov/saw/sasi_files.php?year=2026&species_id=5&stock_id=2&review_type_id=6&info_type_id=-1&map_type_id=&filename=Gulf_of_Maine_Haddock_SAR_2026.pdf).  
+
+Use the "management cycle" dropdown to switch between the two.
 
 
 ### Data extraction 
@@ -58,4 +62,5 @@ For the 2027 management cycle:
 3.  We simulate 500 draws of the Numbers-at-Age for each age class for 2027 based on 
 the mean and standard deviations from WHAM.
 
+If you have questions or feedback, please contact <nefsc.recdst@noaa.gov>. 
 
