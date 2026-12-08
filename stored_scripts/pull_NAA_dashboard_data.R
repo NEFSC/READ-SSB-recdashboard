@@ -64,6 +64,7 @@ file_paths_2027 <- files_to_pull_2027 %>%
 # Stubs with no file found
 names(file_paths_2027)[is.na(file_paths_2027)]
 
+#read data into a list
 data_2026 <- file_paths_2026 %>% 
   purrr::discard(is.na) %>%
   purrr::map(readRDS)
@@ -72,6 +73,7 @@ data_2027 <- file_paths_2027 %>%
   purrr::discard(is.na) %>%
   purrr::map(readRDS)
 
+# the number of elements in these lists should be the same.
 stopifnot(length(data_2026)==length(data_2027))
 
 
@@ -79,8 +81,8 @@ stopifnot(length(data_2026)==length(data_2027))
 ### Stack 2026 and 2027 NAA by stub and save
 ###################################################
 
-# 4 stubs x 2 management cycles
-expected_n_files <- length(files_to_pull_2026)+ length(files_to_pull_2027)
+# For NAA, there are 4 stubs x 2 management cycles
+expected_n_files <- nrow(files_to_pull_2026)+ nrow(files_to_pull_2027)
 
 # Cycle labels taken from the request tables, as character, for comparing
 # with the management_cycle column in each file
@@ -102,16 +104,16 @@ missing_files <- c(
   names(file_paths_2026)[is.na(file_paths_2026)],
   names(file_paths_2027)[is.na(file_paths_2027)]
 )
-if (length(missing_files) > 0) {
+if (!identical(missing_files, character(0))) {
   stop(
-    "Not stacking. Files not found: ",
+    "Not stacking. At least 1 file was not found: ",
     paste(missing_files, collapse = ", "),
     call. = FALSE
   )
 }
 
 # Expected total number of files
-n_files <- length(file_paths_2026) + length(file_paths_2027)
+n_files <- nrow(files_to_pull_2026) + nrow(files_to_pull_2026)
 if (n_files != expected_n_files) {
   stop(
     glue::glue(
