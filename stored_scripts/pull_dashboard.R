@@ -44,7 +44,8 @@ files_to_pull_2026 <- tibble::tribble(
   "groundfish", 2026,              "input_data",    "GOM_Haddock_historical_NAA",
   "groundfish", 2026,              "input_data",    "rdb_dtrips",
   "groundfish", 2026,              "input_data",    "rdb_catch_per_trip",
-  "groundfish", 2026,              "input_data",    "rdb_catch_at_length"
+  "groundfish", 2026,              "input_data",    "rdb_catch_at_length",
+  "groundfish", 2026,              "input_data",    "trip_catch_gf"
 )
 # Pull the 2026 data 
 file_paths_2026 <- files_to_pull_2026 %>%
