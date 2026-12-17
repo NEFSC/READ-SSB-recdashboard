@@ -2,24 +2,23 @@
 
 **Description**: 
 
-Historical numbers at age (mean).  Depending on 
+**Historical** numbers at age (mean) in thousands of fish.  Depending on 
 the timing of the most recent stock assessment, these contain a mix of 
 assessment estimates and a "bridge" to current regulatory year. The bridging is
 performed in a manner consistent with the stock projections, but may be updated with
 realized commercial and recreational removals. 
 
-Simulated Numbers at age for Western Gulf of Maine Cod for the upcoming regulatory cycle.
-
-WGOM Cod has 9 age classes (Age 1 to Age 8 and Age 9+).
-
 The historical numbers at age are used to build the baseline catch at length 
 distributions. 
 
-The projected numbers at age are used to build the projected catch 
-at length distributions. Both of these catch at length distributions 
-are used as intermediate model inputs in the RecDST. 
+**Projected** numbers at age for Western Gulf of Maine Cod for the upcoming
+regulatory cycle. The projected numbers at age are used to build the projected 
+catch at length distributions. This is an intermediate data product used in the
+RecDST. Because the RecDST simulates the fishery by drawing directly from the 
+distribution of NAA, we present box plots of projected NAA in the dashboard to give
+users an idea about uncertainty and variability.
 
-If you have questions or feedback, please contact <nefsc.recdst@noaa.gov>. 
+WGOM Cod has 9 age classes (Age 1 to Age 9+).
 
 **Years available**: 
 
@@ -33,8 +32,9 @@ Projected numbers at age are provided for the upcoming management year.
 ### Data sources
 
 For both 2026 and 2027 fishery management cycles, we used the most recent stock assessment ([2024 Management Track](https://apps-st.fisheries.noaa.gov/sis/docServlet?fileAction=download&fileId=10095))
-that was used for providing specifications advice to fishery managers
+that was used for providing specifications advice to fishery managers.  
 
+Use the "management cycle" dropdown to switch between the two.
 
 ### Data extraction 
 
@@ -58,3 +58,4 @@ For the 2027 management cycle:
 2.  We project the stock forward from the terminal year and extract mean NAA through 2026.
 3.  We simulate 500 draws of the Numbers-at-Age for each age class for 2027 based on the mean and standard deviations from WHAM. 
 
+If you have questions or feedback, please contact <nefsc.recdst@noaa.gov>. 
