@@ -1,9 +1,12 @@
 # Name: groundfish_trips_catch.R
-# Inputs: mrip_pull{file_date}.Rds, MRIP_COD_ALL_SITE_LIST.csv
+# Inputs: mrip_pull{file_date}.Rds, MRIP_COD_ALL_SITE_LIST.csv (these are read in
+#   from the groundfishRDM repository miscellaneous folder, generated thru 
+#   scripts that are run via model_wrapper.do in the pre_sim folder, 
+#   i.e. get_mrip_oracle.R and get_mrip_site_list.R)
 # Outputs: rec_trips_catch
 # Description: Builds a long-format data frame of directed trip counts and catch 
-# (harvest, discards, total) for Atlantic Cod and Haddock in the Western Gulf 
-# of Maine (WGOM), sourced from MRIP trip-level microdata.
+#   (harvest, discards, total) for Atlantic Cod and Haddock in the Western Gulf 
+#   of Maine (WGOM), sourced from MRIP trip-level microdata.
 # Output object: cod_haddock
 # General strategy:
 #  1. Read in data
@@ -41,24 +44,26 @@ fishery<-"NE Groundfish"
 #######################################################################  
 ######  Read in Data  ######
 #######################################################################  
-
-# July 31 updates. tried to read this in (copied from gf misc), mrip_effort function did not work
-#mrip_statistics <- readRDS("~/GitHub/READ-SSB-recdashboard/data/raw/mrip_pull2026-07-31.Rds")
-
-# To pull in most recent mrip file (to get this file, need to run get_mrip_oracle.R in groundfishRDM repo)
+# Pull in most recent mrip file (generated via get_mrip_oracle.R in groundfishRDM repo)
+# NOTE: glue and here are used to dynamically locate files. 
 # traverse up 1 directory.
 folder <- dirname(here()) 
 # go down to groundfishRDM
-folder <- file.path(folder , "groundfishRDM", "Data", "2027_mgt_cycle", "miscellaneous") 
+folder <- file.path(folder , "groundfishRDM", "Data", glue("{mgt_cycle}_mgt_cycle"), "miscellaneous") 
 vintage_string<-list.files(folder, pattern=glob2rx("mrip_pull*Rds"))
 vintage_string<-gsub("mrip_pull","",vintage_string)
 vintage_string<-gsub(".Rds","",vintage_string)
 data_vintage<-max(vintage_string)
 run_date<-as.Date(data_vintage)
 
-# NOTE: glue and here are used to dynamically locate the file. Ensure the raw folder exists.
+# Read in most recent MRIP pull
 filename <- file.path(folder,glue("mrip_pull{data_vintage}.Rds"))
 mrip_statistics <- read_rds(filename)  # a named list with elements: trip, catch, size, size_b2
+
+# Pull in the MRIP site list for Cod
+# (file generated via get_mrip_site_list.R in groundfishRDM repo)
+site_filename <- file.path(folder,"MRIP_COD_ALL_SITE_LIST.csv")
+cod_site_list <- read.csv(site_filename)
 
 
 # Load the elements in the list 
@@ -248,9 +253,8 @@ cod_hadd_all_w <- cod_hadd_all_w %>%
   distinct(id_code, .keep_all = TRUE)
 
 
-### Read in Cod Site List (stock and stat areas) ###
+### Clean the Cod Site List (stock and stat areas) that was read in earlier ###
 # Maps MRIP interview sites (intsite) to NMFS stat areas; used to identify WGOM trips
-cod_site_list <- read.csv(here("data","raw","MRIP_COD_ALL_SITE_LIST.csv"))
 names(cod_site_list) <- tolower(names(cod_site_list))
 cod_site_list <- cod_site_list %>% filter(state %in% c("MA", "ME")) # NH handled separately by state rule below
 cod_site_list <- subset(cod_site_list, select = c(state, intsite, nmfs_stock_area, nmfs_stat_area))
