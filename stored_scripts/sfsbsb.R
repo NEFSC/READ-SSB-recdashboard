@@ -47,7 +47,7 @@ fishery<-"SFSBSB"
 # traverse up 1 directory.
 folder <- dirname(here()) 
 # go down to flukeRDM
-folder <- file.path(folder , "flukeRDM", "Data", "2028_mgt_cycle", "miscellaneous") 
+folder <- file.path(folder , "flukeRDM", "Data", glue("{mgt_cycle}_mgt_cycle"), "miscellaneous") 
 vintage_string<-list.files(folder, pattern=glob2rx("mrip_pull*Rds"))
 vintage_string<-gsub("mrip_pull","",vintage_string)
 vintage_string<-gsub(".Rds","",vintage_string)
