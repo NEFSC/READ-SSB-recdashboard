@@ -32,7 +32,7 @@ here::i_am("stored_scripts/groundfish_trips_catch.R")
 #######################################################################  
 
 # Management year
-mgt_cycle <- 2026
+mgt_cycle <- 2027
 yearlist <- c(mgt_cycle - 1, mgt_cycle - 2)
 statelist<- c("25", "23", "33") # 25 is MA, 23 is ME, 33 is NH
 common_name1<-'ATLANTIC COD'
@@ -288,16 +288,9 @@ cod_hadd_all_w <- cod_hadd_all_w %>%
   filter(wgom == 1)
 
 
-# Remove clutter in environment.  Keeping the workspace clean is good practice for memory, but these are commented out. 
-#rm(cod_catch, cod_effort, cod_effort_catch, hadd_catch, hadd_effort, hadd_effort_catch,
-#   cod_hadd_all, cod_site_list, trip_species_composition)
-
-
 ## Other variables for our dataframe
 
-# Data_version is this when pulling MRIP and running this script on same day:
-#cod_hadd_all_w$data_version <- Sys.Date()
-# otherwise use date from the Rds file read in at the top 
+# Data_version is from the MRIP Rds file read in at the top 
 cod_hadd_all_w$data_version <- run_date
 
 cod_hadd_all_w$stock_abbrev <- "WGOM"
@@ -441,7 +434,7 @@ rec_trips_catch %>%
 
 
 
-##### Save file as Rds
+##### Save file as Rds in the data folder
 cycle_folder <- glue("{mgt_cycle}_management_cycle_data")
 output_folder <- file.path(here("data","main",cycle_folder))
 SaveFile<-glue("trip_catch_gf{data_vintage}")
@@ -450,13 +443,10 @@ write_rds(rec_trips_catch, file=file.path(output_folder,glue("{SaveFile}.Rds")))
 
 
 ###### Push Rds to google drive ######
-
 #Load libraries
 library(haven)
 
-
 shared_drive_root <- file.path("D:/Shared drives", "NMFS NEC READ SSB")
-
 
 # Output folder on google drive
 groundfish_processed_path<-file.path(shared_drive_root, "socialsci","RecreationalDST",
