@@ -475,7 +475,7 @@ sfsbsb_trips_catch %>%
 ##### Save file as Rds
 cycle_folder <- glue("{mgt_cycle}_management_cycle_data")
 output_folder <- file.path(here("data","main",cycle_folder))
-SaveFile<-glue("trip_catch_sfsbsb{data_vintage}")
+SaveFile<-glue("trip_catch_sfsbsb_{data_vintage}")
 write_rds(sfsbsb_trips_catch, file=file.path(output_folder,glue("{SaveFile}.Rds")))
 
 
