@@ -7,19 +7,34 @@ library(ggplot2)
 library(stringr)
 
 set.seed(123)
-# ── Load trip_catch CSV ───────────────────────────────────────────────────────
+# NOTE ON SUMMER FLOUNDER / BLACK SEA BASS / SCUP: the current data files hold
+# only cod and haddock, so the code that reads in or offers the three SFSBSB
+# stocks is commented out. Search for "SFSBSB-OFF" to find every spot; uncomment
+# them all once updated files for those stocks are in data/main.
+
+# ── Mode codes ────────────────────────────────────────────────────────────────
+# Every source is mapped to the same for_hire/private/shore vocabulary. Handles
+# the short codes in the current files (fh/pr/sh) and the older long names.
+recode_mode <- function(mode) {
+  dplyr::case_when(
+    mode %in% c("fh", "charter", "headboat") ~ "for_hire",
+    mode == "pr" ~ "private",
+    mode == "sh" ~ "shore",
+    TRUE ~ mode
+  )
+}
+
+# ── Load trip_catch RDS (cod/haddock) ─────────────────────────────────────────
 trip_catch_raw <- tryCatch(
-  read.csv(here::here("data/main/trip_catch.csv"), stringsAsFactors = FALSE),
-  error = function(e) read.csv("data/main/trip_catch.csv", stringsAsFactors = FALSE)
-)
+  readRDS(here::here("data", "main", "trip_catch_gf.Rds")),
+  error = function(e) readRDS("data/main/trip_catch_gf.Rds")
+) %>%
+  dplyr::ungroup()
 
 trips_data <- trip_catch_raw %>%
   filter(metric == "directed trips") %>%
   mutate(wave = as.integer(wave), year = as.integer(year),
-         mode = dplyr::case_when(
-           mode %in% c("charter", "headboat") ~ "for_hire",
-           TRUE ~ mode
-         )) %>%
+         mode = recode_mode(mode)) %>%
   group_by(across(-value)) %>%
   summarise(value = sum(value, na.rm = TRUE), .groups = "drop")
 
@@ -27,13 +42,12 @@ catch_data <- trip_catch_raw %>%
   filter(metric %in% c("harvest", "catch", "discards")) %>%
   mutate(wave = as.integer(wave), year = as.integer(year),
          common = tools::toTitleCase(common),
-         mode = dplyr::case_when(
-           mode %in% c("charter", "headboat") ~ "for_hire",
-           TRUE ~ mode
-         )) %>%
+         mode = recode_mode(mode)) %>%
   group_by(across(-value)) %>%
   summarise(value = sum(value, na.rm = TRUE), .groups = "drop")
 
+# SFSBSB-OFF: no trip/catch file for these stocks yet. When re-enabling, the file
+# needs a management_cycle column, otherwise the cycle filter drops its rows.
 # ── Load Trip/Catch RDS for Summer Flounder, Black Sea Bass & Scup ────────────
 # NEW SPECIES: adds these three mid-Atlantic stocks (fishery = "SFSBSB") to the
 # existing trips/catch metrics. Unlike the cod/haddock CSV, this source is
@@ -42,59 +56,59 @@ catch_data <- trip_catch_raw %>%
 # for_hire/private/shore vocabulary used everywhere else, and common names are
 # title-cased to match the existing species_map convention
 # ("Summerflounder"/"Blackseabass"/"Scup").
-trip_catch_sfsbsb_raw <- tryCatch(
-  readRDS(here::here("data", "main", "trip_catch_sfsbsb2026-08-25.Rds")),
-  error = function(e) readRDS("data/main/trip_catch_sfsbsb2026-08-25.Rds")
-)
-
-trip_catch_sfsbsb <- trip_catch_sfsbsb_raw %>%
-  dplyr::ungroup() %>%
-  mutate(wave = as.integer(wave), year = as.integer(year),
-         common = tools::toTitleCase(common),
-         mode = dplyr::case_when(
-           mode %in% c("charter", "headboat") ~ "for_hire",
-           TRUE ~ mode
-         ))
-
-trips_data_sfsbsb <- trip_catch_sfsbsb %>%
-  filter(metric == "directed trips") %>%
-  group_by(across(-value)) %>%
-  summarise(value = sum(value, na.rm = TRUE), .groups = "drop")
-
-catch_data_sfsbsb <- trip_catch_sfsbsb %>%
-  filter(metric %in% c("harvest", "catch", "discards")) %>%
-  group_by(across(-value)) %>%
-  summarise(value = sum(value, na.rm = TRUE), .groups = "drop")
-
-# Align shared-column types before binding. The CSV-derived trips_data/catch_data
-# never touch data_version, so it stays character from read.csv(), while the RDS
-# gives data_version as class Date — bind_rows() errors on that mismatch. This
-# coerces any shared column on the new side to match the old side's type, so it's
-# robust to that (and any similar) mismatch without needing to know the CSV's
-# exact schema.
-align_types <- function(new_df, ref_df) {
-  for (col in intersect(names(new_df), names(ref_df))) {
-    ref_class <- class(ref_df[[col]])[1]
-    if (!identical(class(new_df[[col]])[1], ref_class)) {
-      new_df[[col]] <- switch(ref_class,
-        "Date"      = as.Date(new_df[[col]]),
-        "character" = as.character(new_df[[col]]),
-        "numeric"   = as.numeric(new_df[[col]]),
-        "double"    = as.double(new_df[[col]]),
-        "integer"   = as.integer(new_df[[col]]),
-        "factor"    = as.character(new_df[[col]]),
-        new_df[[col]]
-      )
-    }
-  }
-  new_df
-}
-
-trips_data_sfsbsb <- align_types(trips_data_sfsbsb, trips_data)
-catch_data_sfsbsb <- align_types(catch_data_sfsbsb, catch_data)
-
-trips_data <- dplyr::bind_rows(trips_data, trips_data_sfsbsb)
-catch_data <- dplyr::bind_rows(catch_data, catch_data_sfsbsb)
+# trip_catch_sfsbsb_raw <- tryCatch(
+#   readRDS(here::here("data", "main", "trip_catch_sfsbsb2026-08-25.Rds")),
+#   error = function(e) readRDS("data/main/trip_catch_sfsbsb2026-08-25.Rds")
+# )
+#
+# trip_catch_sfsbsb <- trip_catch_sfsbsb_raw %>%
+#   dplyr::ungroup() %>%
+#   mutate(wave = as.integer(wave), year = as.integer(year),
+#          common = tools::toTitleCase(common),
+#          mode = dplyr::case_when(
+#            mode %in% c("charter", "headboat") ~ "for_hire",
+#            TRUE ~ mode
+#          ))
+#
+# trips_data_sfsbsb <- trip_catch_sfsbsb %>%
+#   filter(metric == "directed trips") %>%
+#   group_by(across(-value)) %>%
+#   summarise(value = sum(value, na.rm = TRUE), .groups = "drop")
+#
+# catch_data_sfsbsb <- trip_catch_sfsbsb %>%
+#   filter(metric %in% c("harvest", "catch", "discards")) %>%
+#   group_by(across(-value)) %>%
+#   summarise(value = sum(value, na.rm = TRUE), .groups = "drop")
+#
+# # Align shared-column types before binding. The CSV-derived trips_data/catch_data
+# # never touch data_version, so it stays character from read.csv(), while the RDS
+# # gives data_version as class Date — bind_rows() errors on that mismatch. This
+# # coerces any shared column on the new side to match the old side's type, so it's
+# # robust to that (and any similar) mismatch without needing to know the CSV's
+# # exact schema.
+# align_types <- function(new_df, ref_df) {
+#   for (col in intersect(names(new_df), names(ref_df))) {
+#     ref_class <- class(ref_df[[col]])[1]
+#     if (!identical(class(new_df[[col]])[1], ref_class)) {
+#       new_df[[col]] <- switch(ref_class,
+#         "Date"      = as.Date(new_df[[col]]),
+#         "character" = as.character(new_df[[col]]),
+#         "numeric"   = as.numeric(new_df[[col]]),
+#         "double"    = as.double(new_df[[col]]),
+#         "integer"   = as.integer(new_df[[col]]),
+#         "factor"    = as.character(new_df[[col]]),
+#         new_df[[col]]
+#       )
+#     }
+#   }
+#   new_df
+# }
+#
+# trips_data_sfsbsb <- align_types(trips_data_sfsbsb, trips_data)
+# catch_data_sfsbsb <- align_types(catch_data_sfsbsb, catch_data)
+#
+# trips_data <- dplyr::bind_rows(trips_data, trips_data_sfsbsb)
+# catch_data <- dplyr::bind_rows(catch_data, catch_data_sfsbsb)
 
 # Friendlier display label for the SFSBSB fishery code in the Fishery dropdown
 # (underlying value passed to the server stays "SFSBSB").
@@ -106,13 +120,14 @@ fishery_display_labels <- function(fishery_values) {
 }
 
 # Shared species -> common-name-key map for the catch/trips (MRIP) metrics,
-# now covering cod/haddock (CSV) plus SF/BSB/Scup (state-level RDS above).
+# covering cod/haddock; SF/BSB/Scup are switched off until their data are added.
 catch_tc_species_map <- c(
   "Atlantic Cod"     = "Atlanticcod",
-  "Haddock"          = "Haddock",
-  "Summer Flounder"  = "Summerflounder",
-  "Black Sea Bass"   = "Blackseabass",
-  "Scup"             = "Scup"
+  "Haddock"          = "Haddock"
+  # SFSBSB-OFF (add a comma after the Haddock line when re-enabling)
+  # "Summer Flounder"  = "Summerflounder",
+  # "Black Sea Bass"   = "Blackseabass",
+  # "Scup"             = "Scup"
 )
 
 # ── Load NAA RDS files ────────────────────────────────────────────────────────
@@ -149,20 +164,21 @@ read_naa_cycle <- function(file) {
 }
 
 naa_data <- list(
-  cod_historical     = read_naa_cycle("WGOM_Cod_hist_NAA.RDS"),
-  cod_projected      = read_naa_cycle("WGOM_Cod_proj_NAA.RDS"),
-  haddock_historical = read_naa_cycle("GOM_Haddock_hist_NAA.RDS"),
-  haddock_projected  = read_naa_cycle("GOM_Haddock_proj_NAA.RDS"),
-  
-  bsb_n_historical   = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassNorth_historicalNAA_2026_07_30.Rds"))),
-  bsb_n_projected    = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassNorth_projectedNAA_2026_07_30.Rds"))),
-  bsb_s_historical   = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassSouth_historicalNAA_2026_07_30.Rds"))),
-  bsb_s_projected    = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassSouth_projectedNAA_2026_07_30.Rds"))), 
-  
-  scup_historical   = parse_metric_naa(readRDS(here::here("data", "main", "Scup_historicalNAA_2026_07_30.Rds"))),
-  scup_projected    = parse_metric_naa(readRDS(here::here("data", "main", "Scup_projectedNAA_2026_07_30.Rds"))),
-  sf_historical     = parse_metric_naa(readRDS(here::here("data", "main", "SummerFlounder_historicalNAA_2026_07_30.Rds"))),
-  sf_projected      = parse_metric_naa(readRDS(here::here("data", "main", "SummerFlounder_projectedNAA_2026_07_30.Rds")))
+  cod_historical     = read_naa_cycle("WGOM_Cod_historical_NAA.Rds"),
+  cod_projected      = read_naa_cycle("WGOM_Cod_projected_NAA.Rds"),
+  haddock_historical = read_naa_cycle("GOM_Haddock_historical_NAA.Rds"),
+  haddock_projected  = read_naa_cycle("GOM_Haddock_projected_NAA.Rds")
+
+  # SFSBSB-OFF (add a comma after the haddock_projected line when re-enabling)
+  # bsb_n_historical   = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassNorth_historicalNAA_2026_07_30.Rds"))),
+  # bsb_n_projected    = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassNorth_projectedNAA_2026_07_30.Rds"))),
+  # bsb_s_historical   = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassSouth_historicalNAA_2026_07_30.Rds"))),
+  # bsb_s_projected    = parse_metric_naa(readRDS(here::here("data", "main", "BlackSeaBassSouth_projectedNAA_2026_07_30.Rds"))),
+  #
+  # scup_historical   = parse_metric_naa(readRDS(here::here("data", "main", "Scup_historicalNAA_2026_07_30.Rds"))),
+  # scup_projected    = parse_metric_naa(readRDS(here::here("data", "main", "Scup_projectedNAA_2026_07_30.Rds"))),
+  # sf_historical     = parse_metric_naa(readRDS(here::here("data", "main", "SummerFlounder_historicalNAA_2026_07_30.Rds"))),
+  # sf_projected      = parse_metric_naa(readRDS(here::here("data", "main", "SummerFlounder_projectedNAA_2026_07_30.Rds")))
 )
 
 # ── Load Catch-per-Trip RDS ───────────────────────────────────────────────────
@@ -170,8 +186,8 @@ naa_data <- list(
 # for_hire/private/shore vocabulary used by the trips/catch controls, and common
 # names are title-cased to match the existing species_map ("Atlanticcod"/"Haddock").
 cpt_raw <- tryCatch(
-  readRDS(here::here("data", "main", "catch_per_trip_2026-06-15.Rds")),
-  error = function(e) readRDS("data/main/catch_per_trip_2026-06-15.Rds")
+  readRDS(here::here("data", "main", "rdb_catch_per_trip.Rds")),
+  error = function(e) readRDS("data/main/rdb_catch_per_trip.Rds")
 )
 
 cpt_data <- cpt_raw %>%
@@ -180,12 +196,24 @@ cpt_data <- cpt_raw %>%
     wave   = as.integer(wave),
     month  = as.integer(month),
     common = tools::toTitleCase(common),
-    mode   = dplyr::case_when(
-      mode %in% c("fh", "charter", "headboat") ~ "for_hire",
-      mode == "pr" ~ "private",
-      mode == "sh" ~ "shore",
-      TRUE ~ mode
-    )
+    mode   = recode_mode(mode)
+  )
+
+# ── Load Simulated Directed Trips RDS ─────────────────────────────────────────
+# NEW METRIC: calibrated directed trips by month and mode, split into weekday and
+# weekend (the "metric" column). Fishery-wide, so it has no species dimension.
+dtrips_raw <- tryCatch(
+  readRDS(here::here("data", "main", "rdb_dtrips.Rds")),
+  error = function(e) readRDS("data/main/rdb_dtrips.Rds")
+)
+
+dtrips_data <- dtrips_raw %>%
+  dplyr::ungroup() %>%
+  mutate(
+    year     = as.integer(year),
+    month    = as.integer(month),
+    mode     = recode_mode(mode),
+    day_type = factor(tools::toTitleCase(metric), levels = c("Weekday", "Weekend"))
   )
 
 # ── Load Catch-at-Length RDS ──────────────────────────────────────────────────
@@ -194,8 +222,8 @@ cpt_data <- cpt_raw %>%
 # "units" column distinguishes projected vs. baseline (fitted/observed) values;
 # common names are title-cased to match the existing species_map ("Atlanticcod"/"Haddock").
 catch_len_raw <- tryCatch(
-  readRDS(here::here("data", "main", "catch_at_len_2026-08-13.Rds")),
-  error = function(e) readRDS("data/main/catch_at_len_2026-08-13.Rds")
+  readRDS(here::here("data", "main", "rdb_catch_at_length.Rds")),
+  error = function(e) readRDS("data/main/rdb_catch_at_length.Rds")
 )
 
 catch_len_data <- catch_len_raw %>%
@@ -210,7 +238,7 @@ catch_len_data <- catch_len_raw %>%
 # new cycles appear automatically when the data are updated. The dropdown
 # defaults to the latest (max) cycle.
 cycle_sources <- c(naa_data,
-                   list(trips_data, catch_data, cpt_data, catch_len_data))
+                   list(trips_data, catch_data, cpt_data, dtrips_data, catch_len_data))
 
 management_cycle_choices <- cycle_sources %>%
   lapply(function(df) if ("management_cycle" %in% names(df))
@@ -237,6 +265,13 @@ filter_cycle <- function(df, cycle) {
                               paste0("No data available for management cycle ", cycle,
                                      " for this selection.")))
   out
+}
+
+# Same filter without the message — used to build the year/wave/month checkboxes,
+# so they only list values that exist in the selected cycle.
+cycle_rows <- function(df, cycle) {
+  if (!"management_cycle" %in% names(df) || is.null(cycle) || cycle == "") return(df)
+  df[as.character(df$management_cycle) %in% cycle, , drop = FALSE]
 }
 
 # ── Colour palettes ───────────────────────────────────────────────────────────
@@ -325,8 +360,8 @@ ui <- page_fillable(
               div(style = "background-color: #003087; color: white; padding: 8px 12px; margin: -10px -10px 10px -10px; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em;",
                   "Stock"),
               selectInput("species", NULL,
-                          choices  = c("Atlantic Cod", "Haddock", "Summer Flounder",
-                                       "Black Sea Bass", "Scup", "Bluefish"),
+                          # SFSBSB-OFF: "Summer Flounder", "Black Sea Bass", "Scup"
+                          choices  = c("Atlantic Cod", "Haddock"),
                           selected = "Atlantic Cod")
           ),
           
@@ -341,9 +376,10 @@ ui <- page_fillable(
                           "Directed Trips - MRIP"                = "trips",
                           "Catch - MRIP"                         = "catch_tc",
                           "Catch per trip - model intermediate"  = "cpt",
+                          "Simulated Directed Trips - model intermediate" = "dtrips",
                           "Catch-at-Length - model intermediate" = "catch_len"
                         ),
-                        selected = "length")
+                        selected = "naa")
           ),
 
           # Management cycle — filters every dataset that has a management_cycle
@@ -469,7 +505,7 @@ ui <- page_fillable(
                   )
                 ),
                 
-                # Catch-per-trip time options — explore by month (and by mode via the
+                # Catch-per-trip / simulated-trips time options — explore by month (and by mode via the
                 # Fishing Mode control above). Year + month pickers are data-driven.
                 shinyjs::hidden(
                   div(id = "time_cpt",
@@ -574,14 +610,15 @@ server <- function(input, output, session) {
     is_naa       <- input$data_metric == "naa"
     is_cpt       <- input$data_metric == "cpt"
     is_catch_len <- input$data_metric == "catch_len"
-    # tc_mode_control (for_hire/private/shore) is shared by trips, catch, and cpt
-    is_tc       <- input$data_metric %in% c("trips", "catch_tc", "cpt")
+    is_dtrips    <- input$data_metric == "dtrips"
+    # tc_mode_control (for_hire/private/shore) is shared by trips, catch, cpt, and dtrips
+    is_tc       <- input$data_metric %in% c("trips", "catch_tc", "cpt", "dtrips")
     # species limited to cod/haddock for catch, catch-per-trip, and catch-at-length
     is_catch    <- input$data_metric %in% c("catch_tc", "cpt", "catch_len")
     is_standard <- !is_naa && !is_tc && !is_catch_len
     
-    # Stock selector — hide for trips only; show for catch_tc / cpt / catch_len (cod/haddock)
-    if (input$data_metric == "trips") shinyjs::hide("stock_selector") else shinyjs::show("stock_selector")
+    # Stock selector — hide for trips and dtrips (no species); show for the rest
+    if (input$data_metric %in% c("trips", "dtrips")) shinyjs::hide("stock_selector") else shinyjs::show("stock_selector")
     
     # Fishing mode controls — mutually exclusive sets (catch_len has no mode dimension, so hide both)
     if (is_tc) {
@@ -621,24 +658,24 @@ server <- function(input, output, session) {
       shinyjs::show("time_interval_control")
       if (is_naa) {
         shinyjs::hide("time_standard"); shinyjs::show("time_naa");  shinyjs::hide("time_cpt")
-      } else if (is_cpt) {
+      } else if (is_cpt || is_dtrips) {
         shinyjs::hide("time_standard"); shinyjs::hide("time_naa");  shinyjs::show("time_cpt")
       } else {
         shinyjs::show("time_standard"); shinyjs::hide("time_naa");  shinyjs::hide("time_cpt")
       }
     }
     
-    # Species choices — NAA now covers all six assessed stocks; catch / catch-per-trip /
-    # catch-at-length (MRIP- and model-derived metrics) stay limited to cod/haddock;
-    # standard catch-at-length gets all species.
-    naa_species_choices <- c("Atlantic Cod", "Haddock", "Black Sea Bass (North)",
-                             "Black Sea Bass (South)", "Scup", "Summer Flounder")
+    # Species choices — cod/haddock only until the SFSBSB data are added.
+    naa_species_choices <- c("Atlantic Cod", "Haddock")
+    # SFSBSB-OFF: replace the line above with
+    # naa_species_choices <- c("Atlantic Cod", "Haddock", "Black Sea Bass (North)",
+    #                          "Black Sea Bass (South)", "Scup", "Summer Flounder")
     if (is_naa) {
       updateSelectInput(session, "species",
                         choices  = naa_species_choices,
                         selected = if (input$species %in% naa_species_choices) input$species else "Atlantic Cod")
     } else if (input$data_metric == "catch_tc") {
-      # Catch (MRIP) now covers cod/haddock plus the three SFSBSB stocks
+      # Catch (MRIP) covers whatever is listed in catch_tc_species_map
       catch_tc_choices <- names(catch_tc_species_map)
       updateSelectInput(session, "species",
                         choices  = catch_tc_choices,
@@ -660,11 +697,13 @@ server <- function(input, output, session) {
   active_years <- reactive({
     if (input$data_metric == "trips") {
       req(input$tc_fishery)
-      sort(unique(trips_data$year[trips_data$fishery == input$tc_fishery]))
+      df <- cycle_rows(trips_data, input$management_cycle)
+      sort(unique(df$year[df$fishery == input$tc_fishery]))
     } else if (input$data_metric == "catch_tc") {
       req(input$species)
       selected_common <- catch_tc_species_map[[input$species]]
-      sort(unique(catch_data$year[catch_data$common == selected_common]))
+      df <- cycle_rows(catch_data, input$management_cycle)
+      sort(unique(df$year[df$common == selected_common]))
     } else {
       2020:2023
     }
@@ -685,7 +724,7 @@ server <- function(input, output, session) {
         selected_common <- catch_tc_species_map[[input$species]]
         catch_data %>% filter(common == selected_common)
       }
-      avail_waves <- sort(unique(df$wave))
+      avail_waves <- sort(unique(cycle_rows(df, input$management_cycle)$wave))
       wave_names  <- setNames(avail_waves, paste("Wave", avail_waves))
       checkboxGroupInput("waves", "Select Waves:", choices = wave_names, selected = avail_waves)
     } else {
@@ -697,14 +736,20 @@ server <- function(input, output, session) {
     }
   })
   
-  # ── Catch-per-trip year/month selectors (data-driven) ──────────────────────
+  # ── Year/month selectors shared by catch-per-trip and simulated trips ──────
+  monthly_source <- reactive({
+    req(input$data_metric %in% c("cpt", "dtrips"))
+    df <- if (input$data_metric == "dtrips") dtrips_data else cpt_data
+    cycle_rows(df, input$management_cycle)
+  })
+
   output$cpt_year_ui <- renderUI({
-    yrs <- sort(unique(cpt_data$year))
+    yrs <- sort(unique(monthly_source()$year))
     checkboxGroupInput("cpt_years", "Select Years:", choices = yrs, selected = yrs)
   })
   
   output$cpt_month_ui <- renderUI({
-    mos <- sort(unique(cpt_data$month))
+    mos <- sort(unique(monthly_source()$month))
     checkboxGroupInput("cpt_months", "Select Months:",
                        choices  = setNames(mos, month.name[mos]),
                        selected = mos)
@@ -743,8 +788,8 @@ server <- function(input, output, session) {
       filter(fishery %in% input$tc_fishery, mode %in% input$tc_mode) %>%
       filter_cycle(input$management_cycle)
     
-    # State filter only applies to the state-level SFSBSB fishery; other
-    # fisheries have no state dimension (state is NA there).
+    # State filter only applies to the SFSBSB fishery; groundfish trips are
+    # summed across states (ME/NH/MA).
     if (input$tc_fishery == "SFSBSB") {
       req(input$state)
       df <- df %>% filter(state %in% input$state)
@@ -757,6 +802,7 @@ server <- function(input, output, session) {
       req(input$waves, input$years)
       df <- df %>% filter(year %in% as.numeric(input$years), wave %in% as.numeric(input$waves))
     }
+    shiny::validate(shiny::need(nrow(df) > 0, "No data available for this selection."))
     df
   })
   
@@ -770,8 +816,8 @@ server <- function(input, output, session) {
       filter(mode %in% input$tc_mode, common == selected_common) %>%
       filter_cycle(input$management_cycle)
     
-    # State filter only applies to the state-level SFSBSB stocks; cod/haddock
-    # rows have no state dimension (state is NA there).
+    # State filter only applies to the SFSBSB stocks; cod/haddock catch is
+    # summed across states (ME/NH/MA).
     if (input$species %in% c("Summer Flounder", "Black Sea Bass", "Scup")) {
       req(input$state)
       df <- df %>% filter(state %in% input$state)
@@ -784,6 +830,7 @@ server <- function(input, output, session) {
       req(input$waves, input$years)
       df <- df %>% filter(year %in% as.numeric(input$years), wave %in% as.numeric(input$waves))
     }
+    shiny::validate(shiny::need(nrow(df) > 0, "No data available for this selection."))
     df
   })
   
@@ -803,6 +850,17 @@ server <- function(input, output, session) {
       filter_cycle(input$management_cycle)
   })
   
+  # ── Simulated directed trips reactive ──────────────────────────────────────
+  filtered_dtrips <- reactive({
+    req(input$data_metric == "dtrips", input$tc_mode, input$cpt_years, input$cpt_months)
+
+    dtrips_data %>%
+      filter(mode  %in% input$tc_mode,
+             year  %in% as.numeric(input$cpt_years),
+             month %in% as.numeric(input$cpt_months)) %>%
+      filter_cycle(input$management_cycle)
+  })
+
   # ── Catch-at-Length reactive ───────────────────────────────────────────────
   filtered_catch_len <- reactive({
     req(input$data_metric == "catch_len", input$species, input$catch_len_season)
@@ -832,6 +890,7 @@ server <- function(input, output, session) {
            "trips"     = trips_data,
            "catch_tc"  = catch_data,
            "cpt"       = cpt_data,
+           "dtrips"    = dtrips_data,
            "catch_len" = catch_len_data,
            NULL)
   })
@@ -871,6 +930,7 @@ server <- function(input, output, session) {
              req(input$species)
              paste(input$species, "Catch per Trip")
            },
+           "dtrips" = paste("Simulated Directed Trips", unique(dtrips_data$fishery)[1]),
            "catch_len" = {
              req(input$species)
              paste(input$species, "Catch-at-Length (Projected vs. Baseline)")
@@ -1146,6 +1206,41 @@ server <- function(input, output, session) {
       
       return(ggplotly(g, tooltip = "text"))
       
+      # ── Simulated Directed Trips ──
+      # Monthly weekday + weekend trips stacked, one panel per mode. Panels have
+      # their own y-axis because private trips are far more numerous than for-hire.
+    } else if (input$data_metric == "dtrips") {
+
+      req(filtered_dtrips())
+      df    <- filtered_dtrips()
+      y_lab <- df$units[1]
+
+      plot_data <- df %>%
+        mutate(
+          mode       = factor(mode, levels = c("for_hire", "private", "shore"),
+                              labels = c("For Hire", "Private", "Shore")),
+          date_order = as.Date(paste(year, month, "01"), "%Y %m %d"),
+          month_year = factor(format(date_order, "%b %Y"),
+                              levels = format(sort(unique(date_order)), "%b %Y"))
+        ) %>%
+        group_by(mode, month_year, day_type) %>%
+        summarise(total = sum(value, na.rm = TRUE), .groups = "drop")
+
+      g <- ggplot(plot_data,
+                  aes(x = month_year, y = total, fill = day_type,
+                      text = paste0("Mode: ", mode,
+                                    "<br>Month/Year: ", month_year,
+                                    "<br>", day_type, ": ", scales::comma(round(total, 0))))) +
+        geom_col(position = "stack", width = 0.7) +
+        facet_wrap(~ mode, ncol = 1, scales = "free_y") +
+        scale_fill_manual(values = c("Weekday" = "#003087", "Weekend" = "#5EB6D9"), name = NULL) +
+        scale_y_continuous(labels = scales::comma) +
+        labs(x = NULL, y = y_lab) +
+        theme_minimal(base_size = 12) +
+        theme(axis.text.x = element_text(angle = 35, hjust = 1), legend.position = "right")
+
+      return(ggplotly(g, tooltip = "text"))
+
       # ── Catch-at-Length ──
       # One figure per season (faceted), with Baseline and Projected overlaid as
       # two colored lines on the same panel. Length (parsed from the metric
@@ -1282,6 +1377,25 @@ server <- function(input, output, session) {
         arrange(Year, Month, Mode) %>%
         mutate(Month = as.character(Month))
       
+    } else if (input$data_metric == "dtrips") {
+      req(filtered_dtrips())
+      filtered_dtrips() %>%
+        mutate(Mode = dplyr::case_when(
+          mode == "for_hire" ~ "For Hire",
+          mode == "private"  ~ "Private",
+          mode == "shore"    ~ "Shore",
+          TRUE ~ tools::toTitleCase(mode)
+        )) %>%
+        group_by(Year = year, month, Mode) %>%
+        summarise(
+          Weekday = scales::comma(round(sum(value[day_type == "Weekday"], na.rm = TRUE), 0)),
+          Weekend = scales::comma(round(sum(value[day_type == "Weekend"], na.rm = TRUE), 0)),
+          Total   = scales::comma(round(sum(value, na.rm = TRUE), 0)),
+          .groups = "drop"
+        ) %>%
+        arrange(Year, month, Mode) %>%
+        transmute(Year, Month = month.name[month], Mode, Weekday, Weekend, Total)
+
     } else if (input$data_metric == "catch_len") {
       req(filtered_catch_len())
       filtered_catch_len() %>%
