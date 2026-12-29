@@ -412,11 +412,71 @@ cod_hadd_catch <- cod_hadd_catch %>%
   select(fishery, common, species_itis, stock_abbrev, state, mode, data_version, year, wave, metric, value, units)
 
 
-#### Append trips and catch ####
-# Final output: one long-format data frame combining directed trip counts and catch metrics
-# metric values: "directed trips", "harvest", "discards", "catch"
+########### Compute Catch per Trip (including all modes combined option)  ##############
+
+cod_hadd_trips2 <- rename(cod_hadd_trips, trips=value)
+cod_hadd_trips2 <- subset(cod_hadd_trips2, select = -c(common, species_itis, metric, 
+                                                       units, fishery, stock_abbrev, data_version))
+cod_hadd_catch2 <- rename(cod_hadd_catch, catch=value)
+
+#keep only catch, drop rows for harvest and discards
+cod_hadd_catch2 <- cod_hadd_catch2 %>% 
+  filter(metric %in% c("catch"))
+
+#merge trips and catch
+catch_per_trip <- left_join(cod_hadd_catch2, cod_hadd_trips2, 
+                              by = c("state", "mode", "year", "wave"))
+
+# collapse out the state variable
+catch_per_trip <- catch_per_trip |>
+  ungroup() |>
+  summarise(
+    trips = sum(trips, na.rm = TRUE),
+    catch = sum(catch, na.rm = TRUE),
+    .by = -c(state, trips, catch)
+  )
+
+# create a dataframe for all modes combined
+all_modes <- catch_per_trip |>
+  summarise(
+    trips = sum(trips, na.rm = TRUE),
+    catch = sum(catch, na.rm = TRUE),
+    .by = -c(mode, trips, catch)
+  ) |>
+  mutate(mode = "all modes")
+
+# calculate catch per trip
+catch_per_trip <- catch_per_trip |>
+  mutate(value = catch / trips)
+
+all_modes <- all_modes |>
+  mutate(value = catch / trips)
+
+# append the all modes rows to the df with catch per trip by mode
+catch_per_trip <- bind_rows(catch_per_trip, all_modes)
+
+# edit the metric column
+catch_per_trip <- catch_per_trip |>
+  mutate(metric = "catch per trip")
+#drop trips and catch
+catch_per_trip <- subset(catch_per_trip, select = -c(catch, trips))
+
+catch_per_trip <- catch_per_trip |>
+  mutate(state = NA_character_)
+
+catch_per_trip <- catch_per_trip %>% 
+  select(fishery, common, species_itis, stock_abbrev, state, mode, data_version, year, wave, metric, value, units)
+
+# Remove clutter in environment
+rm(all_modes, cod_hadd_catch2, cod_hadd_trips2)
+
+
+
+#### Append trips and catch and catch per trip ####
+# Final output: one long-format data frame combining directed trip counts, catch, and catch per trip metrics
+# metric values: "directed trips", "harvest", "discards", "catch", "catch per trip"
 # units vary by metric: "number of trips" (directed trips) vs "number of fish" (catch metrics)
-rec_trips_catch <- rbind(cod_hadd_trips, cod_hadd_catch)
+rec_trips_catch <- rbind(cod_hadd_trips, cod_hadd_catch, catch_per_trip)
 
 # Add in a column for source and management year
 rec_trips_catch <- rec_trips_catch %>%
@@ -455,8 +515,10 @@ groundfish_processed_path<-file.path(shared_drive_root, "socialsci","Recreationa
                                      "input_data"
 )
 
-file.copy(from=file.path(output_folder,glue("{SaveFile}.Rds")),
-          to=file.path(groundfish_processed_path, glue("{SaveFile}.Rds"))
+file.copy(
+  from = file.path(output_folder, glue("{SaveFile}.Rds")),
+  to = file.path(groundfish_processed_path, glue("{SaveFile}.Rds")),
+  overwrite = TRUE
 )
 
 message("MRIP historical upload complete.")
