@@ -355,14 +355,15 @@ display: none;
 <div id="wgom-atlantic-cod-and-haddock-trips-and-catch" class="section level1">
 <h1>WGOM Atlantic Cod and Haddock Trips and Catch</h1>
 <p><strong>Description</strong>:</p>
-<p>Historical directed trips and catch for Western Gulf of Maine (WGOM)
-Cod and Haddock.</p>
+<p>Historical directed trips, catch, and catch per trip for Western Gulf
+of Maine (WGOM) Cod and Haddock.</p>
 <p>The historical directed trips and catch are used to build the
 intermediate model input data used to calibrate the Recreational Demand
 Model, such as the simulated directed trips and the catch per trip.</p>
 <p>If you have questions or feedback, please contact <a href="mailto:nefsc.recdst@noaa.gov" class="email">nefsc.recdst@noaa.gov</a>.</p>
 <p><strong>Years available</strong>:</p>
-<p>Trips and catch are provided for 2024 and 2025.</p>
+<p>Trips, catch, and catch per trip are provided for 2024, 2025, and
+2026.</p>
 <div id="methods" class="section level2">
 <h2>Methods</h2>
 <div id="data-sources" class="section level3">
@@ -382,14 +383,17 @@ processing code</a> can be seen in the READ-SSB-recdashboard
 repository.</p>
 <p>The code builds a long-format dataframe of directed trip counts and
 catch (harvest, discards, total) for Atlantic Cod and Haddock in the
-WGOM.</p>
+WGOM. The catch per trip data are shown by wave for all modes
+combined.</p>
 <p>We pull trips where Cod or Haddock were caught or stated as the
 primary target by the angler. For trips, we ensure that trips that
 caught or targeted both Cod and Haddock are not double-counted. While
-catch is species specific, trips are not and represent a combined
-measure of Cod and/or Haddock trips.</p>
+catch and catch per trip are species specific, trips are not and
+represent a combined measure of Cod and/or Haddock trips.</p>
 <p>For catch, we provide harvest (landed + unobserved), discards, and
-catch (harvest + discards) in numbers of fish for both species.</p>
+catch (harvest + discards) in numbers of fish for both Cod and Haddock.
+Catch per trip is calculated by dividing catch (harvest + discards) for
+each species by directed trips.</p>
 <div id="western-gulf-of-maine" class="section level4">
 <h4>Western Gulf of Maine</h4>
 <p>WGOM trips are defined as any Maine or Massachusetts trips taken in
