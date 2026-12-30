@@ -274,10 +274,63 @@ cycle_rows <- function(df, cycle) {
   df[as.character(df$management_cycle) %in% cycle, , drop = FALSE]
 }
 
+# ── All-years data for Catch - MRIP and Catch per trip - MRIP ─────────────────
+# These two metrics have no Management Cycle dropdown and show every year in the
+# data. A year can appear in more than one cycle (e.g. 2025 is in both 2026 and
+# 2027), so each year is taken from its latest cycle only, to avoid counting it
+# twice. Dropping the management_cycle column is what hides the dropdown and
+# removes the cycle from the title for these metrics.
+latest_cycle_per_year <- function(df) {
+  if (!"management_cycle" %in% names(df)) return(df)
+  df %>%
+    mutate(.cycle = as.numeric(as.character(management_cycle))) %>%
+    group_by(fishery, year) %>%
+    filter(.cycle == max(.cycle)) %>%
+    ungroup() %>%
+    select(-.cycle, -management_cycle)
+}
+
+catch_all_years <- latest_cycle_per_year(catch_data)
+trips_all_years <- latest_cycle_per_year(trips_data)
+
 # ── Colour palettes ───────────────────────────────────────────────────────────
 mode_colors_tc <- c("for_hire" = "#003087",
                     "private"  = "#5EB6D9",
                     "shore"    = "#C6E6F0")
+
+# Catch - MRIP by wave: one colour per year, darker shade = harvest and lighter
+# shade = discards. Colours are assigned from all years in the data, so a year
+# keeps its colour when others are unticked. Add a pair to extend the palette
+# (it repeats after the last pair).
+catch_year_shades <- list(
+  c(Harvest = "#003087", Discards = "#8FB3E8"),  # blue
+  c(Harvest = "#B34700", Discards = "#FDBE85"),  # orange
+  c(Harvest = "#00695C", Discards = "#86D1C4"),  # teal
+  c(Harvest = "#5E2A84", Discards = "#C9A9E0"),  # purple
+  c(Harvest = "#8C1D40", Discards = "#EFA3B8"),  # red
+  c(Harvest = "#4D4D4D", Discards = "#BDBDBD")   # grey
+)
+catch_year_colors <- unlist(lapply(seq_along(sort(unique(catch_all_years$year))), function(i) {
+  shades <- catch_year_shades[[(i - 1) %% length(catch_year_shades) + 1]]
+  setNames(shades, paste(sort(unique(catch_all_years$year))[i], names(shades)))
+}))
+
+# Directed Trips - MRIP: one colour per year (same hues as Catch - MRIP), with a
+# shade per mode: darkest = private, then for hire, then shore.
+trips_year_shades <- list(
+  c("Private" = "#003087", "For Hire" = "#6C9BE0", "Shore" = "#CFDFF7"),  # blue
+  c("Private" = "#B34700", "For Hire" = "#F79646", "Shore" = "#FDDDBD"),  # orange
+  c("Private" = "#00695C", "For Hire" = "#4DB6A5", "Shore" = "#C5E9E2"),  # teal
+  c("Private" = "#5E2A84", "For Hire" = "#A678CC", "Shore" = "#E2D2EF"),  # purple
+  c("Private" = "#8C1D40", "For Hire" = "#DB7391", "Shore" = "#F6D0DA"),  # red
+  c("Private" = "#4D4D4D", "For Hire" = "#969696", "Shore" = "#D9D9D9")   # grey
+)
+trips_color_years <- unique(c(sort(unique(catch_all_years$year)),
+                              sort(unique(trips_data$year))))
+trips_year_colors <- unlist(lapply(seq_along(trips_color_years), function(i) {
+  shades <- trips_year_shades[[(i - 1) %% length(trips_year_shades) + 1]]
+  setNames(shades, paste(trips_color_years[i], names(shades)))
+}))
 
 # ── UI ────────────────────────────────────────────────────────────────────────
 ui <- page_fillable(
@@ -375,9 +428,10 @@ ui <- page_fillable(
                           "Numbers at Age - Stock Assessment"    = "naa",
                           "Directed Trips - MRIP"                = "trips",
                           "Catch - MRIP"                         = "catch_tc",
-                          "Catch per trip - model intermediate"  = "cpt",
+                          "Catch per trip - MRIP"                = "cpt_mrip",
+                          "Simulated Catch per trip - model intermediate"  = "cpt",
                           "Simulated Directed Trips - model intermediate" = "dtrips",
-                          "Catch-at-Length - model intermediate" = "catch_len"
+                          "Simulated Catch-at-Length - model intermediate" = "catch_len"
                         ),
                         selected = "naa")
           ),
@@ -422,6 +476,22 @@ ui <- page_fillable(
               )
           ),
           
+          # Fishing Mode for Catch per trip - MRIP: all modes combined (default) or
+          # one mode at a time. Shore is removed by the server when it has no data.
+          shinyjs::hidden(
+            div(id = "cpt_mrip_mode_control",
+                div(
+                  style = "margin-top: 15px;",
+                  div(style = "background-color: #003087; color: white; padding: 8px 12px; margin: -10px -10px 10px -10px; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em;",
+                      "Fishing Mode"),
+                  radioButtons("cpt_mrip_mode", NULL,
+                               choices  = c("All Modes Combined" = "all", "For Hire" = "for_hire",
+                                            "Private" = "private", "Shore" = "shore"),
+                               selected = "all")
+                )
+            )
+          ),
+
           # Season — only shown when data_metric == "catch_len"
           div(id = "season_control",
               div(
@@ -462,7 +532,7 @@ ui <- page_fillable(
           # Trips: driven by the SFSBSB fishery selection instead, since Trips
           # has no species dimension of its own)
           conditionalPanel(
-            condition = "(input.data_metric == 'catch_tc' && (input.species == 'Summer Flounder' || input.species == 'Black Sea Bass' || input.species == 'Scup')) || (input.data_metric == 'trips' && input.tc_fishery == 'SFSBSB')",
+            condition = "((input.data_metric == 'catch_tc' || input.data_metric == 'cpt_mrip') && (input.species == 'Summer Flounder' || input.species == 'Black Sea Bass' || input.species == 'Scup')) || (input.data_metric == 'trips' && input.tc_fishery == 'SFSBSB')",
             div(
               style = "margin-top: 15px;",
               div(style = "background-color: #003087; color: white; padding: 8px 12px; margin: -10px -10px 10px -10px; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em;",
@@ -485,12 +555,14 @@ ui <- page_fillable(
                     radioButtons("time_interval", NULL,
                                  choices  = c("Annual" = "annual", "By Wave (2-month periods)" = "wave"),
                                  selected = "annual"),
+                    # Catch per trip - MRIP is by wave only: the server hides the
+                    # Annual / By Wave choice and both year and wave boxes show
                     conditionalPanel(
-                      condition = "input.time_interval == 'annual'",
+                      condition = "input.time_interval == 'annual' || input.data_metric == 'cpt_mrip'",
                       uiOutput("year_selector_ui")
                     ),
                     conditionalPanel(
-                      condition = "input.time_interval == 'wave'",
+                      condition = "input.time_interval == 'wave' || input.data_metric == 'cpt_mrip'",
                       uiOutput("year_wave_ui"),
                       uiOutput("wave_selector_ui")
                     )
@@ -612,7 +684,7 @@ server <- function(input, output, session) {
     is_catch_len <- input$data_metric == "catch_len"
     is_dtrips    <- input$data_metric == "dtrips"
     # tc_mode_control (for_hire/private/shore) is shared by trips, catch, cpt, and dtrips
-    is_tc       <- input$data_metric %in% c("trips", "catch_tc", "cpt", "dtrips")
+    is_tc       <- input$data_metric %in% c("trips", "catch_tc", "cpt_mrip", "cpt", "dtrips")
     # species limited to cod/haddock for catch, catch-per-trip, and catch-at-length
     is_catch    <- input$data_metric %in% c("catch_tc", "cpt", "catch_len")
     is_standard <- !is_naa && !is_tc && !is_catch_len
@@ -632,6 +704,14 @@ server <- function(input, output, session) {
       shinyjs::hide("tc_mode_control")
     }
     
+    # Catch per trip - MRIP has its own single-choice mode selector
+    if (input$data_metric == "cpt_mrip") {
+      shinyjs::hide("tc_mode_control")
+      shinyjs::show("cpt_mrip_mode_control")
+    } else {
+      shinyjs::hide("cpt_mrip_mode_control")
+    }
+
     # Season selector — only for catch_len
     if (is_catch_len) shinyjs::show("season_control") else shinyjs::hide("season_control")
     
@@ -665,6 +745,9 @@ server <- function(input, output, session) {
       }
     }
     
+    # Catch per trip - MRIP is always by wave, so it has no Annual / By Wave choice
+    shinyjs::toggle("time_interval", condition = input$data_metric != "cpt_mrip")
+
     # Species choices — cod/haddock only until the SFSBSB data are added.
     naa_species_choices <- c("Atlantic Cod", "Haddock")
     # SFSBSB-OFF: replace the line above with
@@ -674,8 +757,8 @@ server <- function(input, output, session) {
       updateSelectInput(session, "species",
                         choices  = naa_species_choices,
                         selected = if (input$species %in% naa_species_choices) input$species else "Atlantic Cod")
-    } else if (input$data_metric == "catch_tc") {
-      # Catch (MRIP) covers whatever is listed in catch_tc_species_map
+    } else if (input$data_metric %in% c("catch_tc", "cpt_mrip")) {
+      # Catch and Catch per Trip (MRIP) cover whatever is listed in catch_tc_species_map
       catch_tc_choices <- names(catch_tc_species_map)
       updateSelectInput(session, "species",
                         choices  = catch_tc_choices,
@@ -693,17 +776,51 @@ server <- function(input, output, session) {
     }
   })
   
+  # ── Shore checkbox — offered only when the data behind the current metric
+  # (and stock / fishery / cycle, where those apply) has shore rows ────────────
+  shore_available <- reactive({
+    req(input$data_metric %in% c("trips", "catch_tc", "cpt_mrip", "cpt", "dtrips"))
+    df <- cycle_rows(current_source_data(), input$management_cycle)
+    if (input$data_metric == "trips") {
+      req(input$tc_fishery)
+      df <- df[df$fishery %in% input$tc_fishery, ]
+    } else if (input$data_metric != "dtrips") {
+      req(input$species %in% names(catch_tc_species_map))
+      df <- df[df$common %in% catch_tc_species_map[[input$species]], ]
+    }
+    "shore" %in% df$mode
+  })
+
+  shore_offered <- reactiveVal(TRUE)  # the UI starts with Shore listed
+  observeEvent(shore_available(), {
+    if (shore_available() == shore_offered()) return()
+    shore_offered(shore_available())
+    # Keep the user's For Hire / Private choices; Shore comes back ticked
+    updateCheckboxGroupInput(session, "tc_mode",
+                             choices  = c("For Hire" = "for_hire", "Private" = "private",
+                                          if (shore_available()) c("Shore" = "shore")),
+                             selected = c(setdiff(input$tc_mode, "shore"),
+                                          if (shore_available()) "shore"))
+    # Same for the Catch per trip - MRIP selector; falls back to all modes if
+    # Shore was selected and is no longer available
+    updateRadioButtons(session, "cpt_mrip_mode",
+                       choices  = c("All Modes Combined" = "all", "For Hire" = "for_hire",
+                                    "Private" = "private",
+                                    if (shore_available()) c("Shore" = "shore")),
+                       selected = if (!shore_available() && input$cpt_mrip_mode == "shore")
+                         "all" else input$cpt_mrip_mode)
+  })
+
   # ── Dynamic year/wave selectors (shared by standard + trips/catch) ──────────
   active_years <- reactive({
     if (input$data_metric == "trips") {
       req(input$tc_fishery)
       df <- cycle_rows(trips_data, input$management_cycle)
       sort(unique(df$year[df$fishery == input$tc_fishery]))
-    } else if (input$data_metric == "catch_tc") {
+    } else if (input$data_metric %in% c("catch_tc", "cpt_mrip")) {
       req(input$species)
       selected_common <- catch_tc_species_map[[input$species]]
-      df <- cycle_rows(catch_data, input$management_cycle)
-      sort(unique(df$year[df$common == selected_common]))
+      sort(unique(catch_all_years$year[catch_all_years$common == selected_common]))
     } else {
       2020:2023
     }
@@ -715,14 +832,14 @@ server <- function(input, output, session) {
   })
   
   output$wave_selector_ui <- renderUI({
-    if (input$data_metric %in% c("trips", "catch_tc")) {
+    if (input$data_metric %in% c("trips", "catch_tc", "cpt_mrip")) {
       df <- if (input$data_metric == "trips") {
         req(input$tc_fishery)
         trips_data %>% filter(fishery == input$tc_fishery)
       } else {
         req(input$species)
         selected_common <- catch_tc_species_map[[input$species]]
-        catch_data %>% filter(common == selected_common)
+        catch_all_years %>% filter(common == selected_common)
       }
       avail_waves <- sort(unique(cycle_rows(df, input$management_cycle)$wave))
       wave_names  <- setNames(avail_waves, paste("Wave", avail_waves))
@@ -812,9 +929,8 @@ server <- function(input, output, session) {
     
     selected_common <- catch_tc_species_map[[input$species]]
     
-    df <- catch_data %>%
-      filter(mode %in% input$tc_mode, common == selected_common) %>%
-      filter_cycle(input$management_cycle)
+    df <- catch_all_years %>%
+      filter(mode %in% input$tc_mode, common == selected_common)
     
     # State filter only applies to the SFSBSB stocks; cod/haddock catch is
     # summed across states (ME/NH/MA).
@@ -834,6 +950,54 @@ server <- function(input, output, session) {
     df
   })
   
+  # ── Catch-per-trip (MRIP) reactive ─────────────────────────────────────────
+  # One row per state/mode/year/wave with total catch and directed trips.
+  # Ratios can't be summed or averaged across modes or waves, so catch per
+  # trip is always total catch / total trips for whatever is selected. Trips are
+  # counted only where the species has a catch record, which reproduces the
+  # "catch per trip" rows in trip_catch_gf.Rds (by mode and "all modes").
+  filtered_cpt_mrip <- reactive({
+    req(input$data_metric == "cpt_mrip", input$cpt_mrip_mode, input$species,
+        input$years, input$waves)
+
+    keys <- c("fishery", "state", "mode", "year", "wave")
+
+    catch_rows <- catch_all_years %>%
+      filter(metric == "catch",
+             input$cpt_mrip_mode == "all" | mode == input$cpt_mrip_mode,
+             common == catch_tc_species_map[[input$species]]) %>%
+      filter(year %in% as.numeric(input$years),
+             wave %in% as.numeric(input$waves))
+
+    # State filter only applies to the SFSBSB stocks (same as Catch - MRIP)
+    if (input$species %in% c("Summer Flounder", "Black Sea Bass", "Scup")) {
+      req(input$state)
+      catch_rows <- catch_rows %>% filter(state %in% input$state)
+    }
+
+    trip_rows <- trips_all_years %>%
+      group_by(across(all_of(keys))) %>%
+      summarise(trips = sum(value, na.rm = TRUE), .groups = "drop")
+
+    df <- catch_rows %>%
+      group_by(across(all_of(keys))) %>%
+      summarise(catch = sum(value, na.rm = TRUE), .groups = "drop") %>%
+      inner_join(trip_rows, by = keys)
+
+    shiny::validate(shiny::need(sum(df$trips) > 0, "No data available for this selection."))
+    df
+  })
+
+  # Total catch per trip for the given grouping columns.
+  # Groups with zero trips have no defined catch per trip and are dropped.
+  summarise_cpt_mrip <- function(df, group_cols) {
+    df %>%
+      group_by(across(all_of(group_cols))) %>%
+      summarise(catch = sum(catch), trips = sum(trips), .groups = "drop") %>%
+      filter(trips > 0) %>%
+      mutate(cpt = catch / trips)
+  }
+
   # ── Catch-per-trip reactive ────────────────────────────────────────────────
   filtered_cpt <- reactive({
     req(input$data_metric == "cpt", input$tc_mode, input$species,
@@ -888,7 +1052,8 @@ server <- function(input, output, session) {
              if (is.na(sp_key)) NULL else naa_data[[paste0(sp_key, "_", input$naa_period)]]
            },
            "trips"     = trips_data,
-           "catch_tc"  = catch_data,
+           "catch_tc"  = catch_all_years,
+           "cpt_mrip"  = catch_all_years,
            "cpt"       = cpt_data,
            "dtrips"    = dtrips_data,
            "catch_len" = catch_len_data,
@@ -925,6 +1090,12 @@ server <- function(input, output, session) {
            "catch_tc" = {
              req(input$species)
              paste(input$species, " Catch")
+           },
+           "cpt_mrip" = {
+             req(input$species)
+             paste0(input$species, " Catch per Trip - MRIP, ",
+                    switch(input$cpt_mrip_mode, "for_hire" = "For Hire", "private" = "Private",
+                           "shore" = "Shore", "All Modes Combined"))
            },
            "cpt" = {
              req(input$species)
@@ -1009,26 +1180,46 @@ server <- function(input, output, session) {
       grp   <- if (input$time_interval == "annual") "year" else "wave"
       y_lab <- if (nrow(df) > 0) df$units[1] else "number of trips"
 
+      # Stacked bars: colour = year, shade = mode (private at the bottom)
       plot_data <- df %>%
-        group_by(mode, x_val = !!sym(grp), year) %>%
+        mutate(mode = factor(mode, levels = c("private", "for_hire", "shore"),
+                             labels = c("Private", "For Hire", "Shore"))) %>%
+        group_by(x_val = .data[[grp]], year, mode) %>%
         summarise(total = sum(value, na.rm = TRUE), .groups = "drop") %>%
         mutate(x_label = if (grp == "wave") paste0("Wave ", x_val) else as.character(x_val),
                x_label = factor(x_label, levels = unique(x_label[order(x_val)])),
-               year    = factor(year),
-               mode    = factor(mode, levels = c("for_hire", "private", "shore"),
-                                labels = c("For Hire", "Private", "Shore")))
+               # Legend order: 2025 Private, 2025 For Hire, 2025 Shore, 2026 Private, ...
+               year_mode = factor(paste(year, mode),
+                                  levels = intersect(names(trips_year_colors),
+                                                     paste(year, mode)))) %>%
+        arrange(x_label, year, mode) %>%
+        group_by(x_label, year) %>%
+        mutate(ymax = cumsum(total),
+               ymin = ymax - total) %>%
+        ungroup()
 
-      g <- ggplot(plot_data,
-                  aes(x = x_label, y = total, fill = mode, alpha = year,
+      # Annual: one bar per year. By wave: one bar per year, side by side.
+      years     <- sort(unique(plot_data$year))
+      n_side    <- if (grp == "wave") length(years) else 1
+      bar_width <- if (grp == "wave") min(0.35, 0.8 / n_side) else 0.65
+
+      plot_data <- plot_data %>%
+        mutate(x_mid   = as.integer(x_label) +
+                 (if (grp == "wave") (match(year, years) - (n_side + 1) / 2) * bar_width else 0),
+               x_left  = x_mid - bar_width / 2,
+               x_right = x_mid + bar_width / 2)
+
+      g <- ggplot() +
+        geom_rect(data = plot_data,
+                  aes(xmin = x_left, xmax = x_right, ymin = ymin, ymax = ymax,
+                      fill = year_mode,
                       text = paste0("Mode: ", mode,
-                                    "<br>", tools::toTitleCase(grp), ": ", x_label,
-                                    "<br>Value: ", scales::comma(round(total, 0)))))  +
-        geom_col(position = "dodge", width = 0.7) +
-        scale_alpha_manual(values = setNames(
-          seq(0.5, 1, length.out = length(unique(plot_data$year))),
-          levels(plot_data$year)), name = "Year") +
-        scale_fill_manual(values = c("For Hire" = "#003087", "Private" = "#5EB6D9", "Shore" = "#C6E6F0"),
-                           name = "Mode") +
+                                    if (grp == "wave") paste0("<br>Wave: ", x_label) else "",
+                                    "<br>Year: ", year,
+                                    "<br>Value: ", scales::comma(round(total, 0))))) +
+        scale_x_continuous(breaks = seq_along(levels(plot_data$x_label)),
+                           labels = levels(plot_data$x_label)) +
+        scale_fill_manual(values = trips_year_colors, name = NULL) +
         scale_y_continuous(labels = scales::comma) +
         labs(x = tools::toTitleCase(grp), y = y_lab) +
         theme_minimal(base_size = 12) +
@@ -1068,7 +1259,7 @@ server <- function(input, output, session) {
         
         year_levels <- levels(bars$year)
         n_years     <- length(year_levels)
-        bar_width   <- 0.35
+        bar_width   <- min(0.35, 0.8 / n_years)  # keeps 3+ years from overlapping
         offsets     <- setNames(seq(-bar_width * (n_years - 1) / 2,
                                     bar_width * (n_years - 1) / 2,
                                     length.out = n_years),
@@ -1078,21 +1269,22 @@ server <- function(input, output, session) {
           mutate(x_num   = as.integer(x_label),
                  x_mid   = x_num + offsets[as.character(year)],
                  x_left  = x_mid - bar_width / 2,
-                 x_right = x_mid + bar_width / 2)
+                 x_right = x_mid + bar_width / 2,
+                 # Legend order: 2024 Harvest, 2024 Discards, 2025 Harvest, ...
+                 year_metric = factor(paste(year, metric),
+                                      levels = intersect(names(catch_year_colors),
+                                                         paste(year, metric))))
         
         g <- ggplot() +
           geom_rect(data = bars,
                     aes(xmin = x_left, xmax = x_right, ymin = ymin, ymax = ymax,
-                        fill = metric, alpha = year,
+                        fill = year_metric,
                         text = paste0(metric, "<br>Wave: ", x_label,
                                       "<br>Year: ", year,
                                       "<br>Value: ", scales::comma(round(total, 0))))) +
           scale_x_continuous(breaks = seq_along(levels(bars$x_label)),
                              labels = levels(bars$x_label)) +
-          scale_fill_manual(values = c("Harvest" = "#003087", "Discards" = "#5EB6D9"),
-                            name = NULL) +
-          scale_alpha_manual(values = setNames(seq(1, 0.45, length.out = n_years), year_levels),
-                             name = "Year") +
+          scale_fill_manual(values = catch_year_colors, name = NULL) +
           scale_y_continuous(labels = scales::comma) +
           labs(x = "Wave", y = y_lab) +
           theme_minimal(base_size = 12) +
@@ -1140,6 +1332,52 @@ server <- function(input, output, session) {
       
       return(ggplotly(g, tooltip = "text"))
       
+      # ── Catch per Trip (MRIP) ──
+      # By wave only: one bar per year in each wave (total catch / directed trips).
+    } else if (input$data_metric == "cpt_mrip") {
+
+      req(filtered_cpt_mrip())
+      df    <- filtered_cpt_mrip()
+      y_lab <- "catch per trip (number of fish)"
+
+      bars <- summarise_cpt_mrip(df, c("wave", "year")) %>%
+        mutate(x_label = factor(paste0("Wave ", wave),
+                                levels = paste0("Wave ", sort(unique(wave)))),
+               year    = factor(year))
+
+      year_levels <- levels(bars$year)
+      n_years     <- length(year_levels)
+      bar_width   <- min(0.35, 0.8 / n_years)  # keeps 3+ years from overlapping
+      offsets     <- setNames(seq(-bar_width * (n_years - 1) / 2,
+                                  bar_width * (n_years - 1) / 2,
+                                  length.out = n_years),
+                              year_levels)
+
+      bars <- bars %>%
+        mutate(x_num   = as.integer(x_label),
+               x_mid   = x_num + offsets[as.character(year)],
+               x_left  = x_mid - bar_width / 2,
+               x_right = x_mid + bar_width / 2)
+
+      g <- ggplot() +
+        geom_rect(data = bars,
+                  aes(xmin = x_left, xmax = x_right, ymin = 0, ymax = cpt,
+                      alpha = year,
+                      text = paste0("Catch per trip<br>Wave: ", x_label,
+                                    "<br>Year: ", year,
+                                    "<br>Value: ", scales::comma(cpt, accuracy = 0.01))),
+                  fill = "#003087") +
+        scale_x_continuous(breaks = seq_along(levels(bars$x_label)),
+                           labels = levels(bars$x_label)) +
+        scale_alpha_manual(values = setNames(seq(1, 0.45, length.out = n_years), year_levels),
+                           name = "Year") +
+        scale_y_continuous(labels = scales::comma) +
+        labs(x = "Wave", y = y_lab) +
+        theme_minimal(base_size = 12) +
+        theme(axis.text.x = element_text(angle = 35, hjust = 1), legend.position = "right")
+
+      return(ggplotly(g, tooltip = "text"))
+
       # ── Catch per Trip ──
       # By month (x-axis) and by mode (colour). Point = median catch per trip;
       # error bar spans min–max. Multiple selected years are faceted.
@@ -1354,6 +1592,22 @@ server <- function(input, output, session) {
         ) %>%
         arrange(Year, Wave, Mode)
       
+    } else if (input$data_metric == "cpt_mrip") {
+      req(filtered_cpt_mrip())
+      filtered_cpt_mrip() %>%
+        # Table matches the plot: all modes combined, or the one selected mode
+        mutate(mode = if (input$cpt_mrip_mode == "all") "All Modes" else mode) %>%
+        summarise_cpt_mrip(c("year", "wave", "mode")) %>%
+        mutate(Mode = dplyr::case_when(
+          mode == "for_hire" ~ "For Hire",
+          mode == "private"  ~ "Private",
+          mode == "shore"    ~ "Shore",
+          TRUE ~ tools::toTitleCase(mode)
+        )) %>%
+        transmute(Year = year, Wave = wave, Mode,
+                  `Catch per Trip` = round(cpt, 2)) %>%
+        arrange(Year, Wave, Mode)
+
     } else if (input$data_metric == "cpt") {
       req(filtered_cpt())
       filtered_cpt() %>%
