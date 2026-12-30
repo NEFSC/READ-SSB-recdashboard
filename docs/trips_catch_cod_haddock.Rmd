@@ -3,7 +3,7 @@
 
 **Description**: 
 
-Historical directed trips and catch for Western Gulf of Maine (WGOM) Cod and Haddock.
+Historical directed trips, catch, and catch per trip for Western Gulf of Maine (WGOM) Cod and Haddock.
 
 The historical directed trips and catch are used to build the intermediate model 
 input data used to calibrate the Recreational Demand Model, such as the simulated
@@ -13,7 +13,7 @@ If you have questions or feedback, please contact <nefsc.recdst@noaa.gov>.
 
 **Years available**: 
 
-Trips and catch are provided for 2024 and 2025.  
+Trips, catch, and catch per trip are provided for 2024, 2025, and 2026.  
 
 
 ## Methods
@@ -31,11 +31,11 @@ Data were obtained using functions in the [mriptacklebox](https://github.com/NEF
 
 [Data processing code](https://github.com/NEFSC/READ-SSB-recdashboard/blob/main/stored_scripts/groundfish_trips_catch.R) can be seen in the READ-SSB-recdashboard repository. 
 
-The code builds a long-format dataframe of directed trip counts and catch (harvest, discards, total) for Atlantic Cod and Haddock in the WGOM. 
+The code builds a long-format dataframe of directed trip counts and catch (harvest, discards, total) for Atlantic Cod and Haddock in the WGOM. The catch per trip data are shown by wave for all modes combined. 
 
-We pull trips where Cod or Haddock were caught or stated as the primary target by the angler. For trips, we ensure that trips that caught or targeted both Cod and Haddock are not double-counted. While catch is species specific, trips are not and represent a combined measure of Cod and/or Haddock trips. 
+We pull trips where Cod or Haddock were caught or stated as the primary target by the angler. For trips, we ensure that trips that caught or targeted both Cod and Haddock are not double-counted. While catch and catch per trip are species specific, trips are not and represent a combined measure of Cod and/or Haddock trips. 
 
-For catch, we provide harvest (landed + unobserved), discards, and catch (harvest + discards) in numbers of fish for both species.
+For catch, we provide harvest (landed + unobserved), discards, and catch (harvest + discards) in numbers of fish for both Cod and Haddock. Catch per trip is calculated by dividing catch (harvest + discards) for each species by directed trips. 
 
 
 ####  Western Gulf of Maine 
