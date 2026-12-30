@@ -495,7 +495,8 @@ fluke_processed_path<-file.path(shared_drive_root, "socialsci","RecreationalDST"
 )
 
 file.copy(from=file.path(output_folder,glue("{SaveFile}.Rds")),
-          to=file.path(fluke_processed_path, glue("{SaveFile}.Rds"))
+          to=file.path(fluke_processed_path, glue("{SaveFile}.Rds")),
+          overwrite = TRUE
 )
 
 message("MRIP historical upload complete.")
